@@ -1,0 +1,55 @@
+name: Deploy and verify monitoring
+
+on:
+  push:
+    branches: [monitoring]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practice6-monitoring
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/monitoring'
+    runs-on: [self-hosted, Windows, X64, practice6-observability]
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate Prometheus config
+        run: ./scripts/monitoring.ps1 PromConfig
+
+      - name: Validate Prometheus alert rules
+        run: ./scripts/monitoring.ps1 PromRules
+
+      - name: Validate Docker Compose
+        env:
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
+          PG_EXPORTER_PASSWORD: ${{ secrets.PG_EXPORTER_PASSWORD }}
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+        run: ./scripts/monitoring.ps1 ComposeConfig
+
+      - name: Deploy monitoring stack
+        env:
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
+          PG_EXPORTER_PASSWORD: ${{ secrets.PG_EXPORTER_PASSWORD }}
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+        run: ./scripts/monitoring.ps1 Deploy
+
+      - name: Verify Prometheus targets
+        run: ./scripts/monitoring.ps1 PromVerify
+
+      - name: Verify Grafana
+        env:
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
+        run: ./scripts/monitoring.ps1 GrafanaVerify
